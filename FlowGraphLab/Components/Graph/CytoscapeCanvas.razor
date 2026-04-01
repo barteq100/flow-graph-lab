@@ -3,7 +3,7 @@
 
 <div class="canvas-shell">
     <div class="canvas-shell__toolbar">
-        <span>Drag nodes, drag from a node handle to create an edge, click to inspect.</span>
+        <span>Drag nodes, click to inspect, or use connect mode to create a directed edge.</span>
     </div>
     <div @ref="_host" class="canvas-shell__surface"></div>
 </div>
@@ -41,6 +41,9 @@
     public ValueTask DeleteSelectionAsync()
         => _module!.InvokeVoidAsync("deleteSelection", _instanceId);
 
+    public ValueTask BeginConnectModeAsync()
+        => _module!.InvokeVoidAsync("beginConnectMode", _instanceId);
+
     public ValueTask ClearGraphAsync()
         => _module!.InvokeVoidAsync("clearGraph", _instanceId);
 
@@ -66,8 +69,14 @@
     {
         if (_module is not null)
         {
-            await _module.InvokeVoidAsync("disposeEditor", _instanceId);
-            await _module.DisposeAsync();
+            try
+            {
+                await _module.InvokeVoidAsync("disposeEditor", _instanceId);
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
         }
 
         _dotNetReference?.Dispose();

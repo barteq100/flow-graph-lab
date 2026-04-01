@@ -1,11 +1,8 @@
 const editors = new Map();
-let cytoscapeRegistered = false;
 let nodeSequence = 1;
 let edgeSequence = 1;
 
 export function initEditor(host, instanceId, dotNetRef) {
-    registerExtensions();
-
     const cy = window.cytoscape({
         container: host,
         layout: { name: "preset" },
@@ -41,6 +38,13 @@ export function initEditor(host, instanceId, dotNetRef) {
                 selector: "node.path-node",
                 style: {
                     "border-color": "#f7d96c",
+                    "border-width": 4
+                }
+            },
+            {
+                selector: "node.connect-origin",
+                style: {
+                    "border-color": "#15b4ff",
                     "border-width": 4
                 }
             },
@@ -101,27 +105,15 @@ export function initEditor(host, instanceId, dotNetRef) {
         dotNetRef,
         sourceNodeId: null,
         sinkNodeId: null,
-        suppress: false
+        suppress: false,
+        connectFromNodeId: null,
+        isConnectMode: false
     };
 
     editors.set(instanceId, editor);
 
-    cy.edgehandles({
-        snap: true,
-        noEdgeEventsInDraw: true,
-        handlePosition: "middle top",
-        handleColor: "#15b4ff",
-        edgeType: () => "flat"
-    });
-
-    cy.on("ehcomplete", (_event, _sourceNode, _targetNode, addedEdge) => {
-        editor.suppress = true;
-        const id = addedEdge.id() || nextEdgeId();
-        addedEdge.data("id", id);
-        addedEdge.data("capacity", 1);
-        addedEdge.data("label", "1");
-        editor.suppress = false;
-        publish(instanceId);
+    cy.on("tap", "node", event => {
+        handleNodeTap(instanceId, event.target);
     });
 
     cy.on("select unselect dragfree add remove data", () => publish(instanceId));
@@ -175,12 +167,22 @@ export function deleteSelection(instanceId) {
     publish(instanceId);
 }
 
+export function beginConnectMode(instanceId) {
+    const editor = requireEditor(instanceId);
+    editor.connectFromNodeId = null;
+    editor.isConnectMode = true;
+    editor.cy.nodes().removeClass("connect-origin");
+    applyRoleClasses(editor);
+}
+
 export function clearGraph(instanceId) {
     const editor = requireEditor(instanceId);
     editor.suppress = true;
     editor.cy.elements().remove();
     editor.sourceNodeId = null;
     editor.sinkNodeId = null;
+    editor.connectFromNodeId = null;
+    editor.isConnectMode = false;
     editor.suppress = false;
     publish(instanceId);
 }
@@ -192,6 +194,8 @@ export function loadGraph(instanceId, graph) {
     cy.elements().remove();
     editor.sourceNodeId = graph.sourceNodeId ?? null;
     editor.sinkNodeId = graph.sinkNodeId ?? null;
+    editor.connectFromNodeId = null;
+    editor.isConnectMode = false;
 
     cy.add([
         ...graph.nodes.map(node => ({
@@ -383,12 +387,15 @@ function buildSelection(cy) {
 
 function applyRoleClasses(editor) {
     sanitizeRoles(editor);
-    editor.cy.nodes().removeClass("source sink");
+    editor.cy.nodes().removeClass("source sink connect-origin");
     if (editor.sourceNodeId) {
         editor.cy.getElementById(editor.sourceNodeId).addClass("source");
     }
     if (editor.sinkNodeId) {
         editor.cy.getElementById(editor.sinkNodeId).addClass("sink");
+    }
+    if (editor.connectFromNodeId) {
+        editor.cy.getElementById(editor.connectFromNodeId).addClass("connect-origin");
     }
 }
 
@@ -408,6 +415,52 @@ function requireEditor(instanceId) {
     }
 
     return editor;
+}
+
+function handleNodeTap(instanceId, node) {
+    const editor = requireEditor(instanceId);
+    const nodeId = node.id();
+
+    if (!editor.isConnectMode) {
+        return;
+    }
+
+    if (!editor.connectFromNodeId) {
+        editor.connectFromNodeId = nodeId;
+        applyRoleClasses(editor);
+        return;
+    }
+
+    if (editor.connectFromNodeId === nodeId) {
+        editor.connectFromNodeId = null;
+        editor.isConnectMode = false;
+        applyRoleClasses(editor);
+        return;
+    }
+
+    if (editor.cy.edges(`[source = "${editor.connectFromNodeId}"][target = "${nodeId}"]`).length > 0) {
+        editor.connectFromNodeId = null;
+        editor.isConnectMode = false;
+        applyRoleClasses(editor);
+        publish(instanceId);
+        return;
+    }
+
+    editor.suppress = true;
+    editor.cy.add({
+        group: "edges",
+        data: {
+            id: nextEdgeId(),
+            source: editor.connectFromNodeId,
+            target: nodeId,
+            capacity: 1,
+            label: "1"
+        }
+    });
+    editor.connectFromNodeId = null;
+    editor.isConnectMode = false;
+    editor.suppress = false;
+    publish(instanceId);
 }
 
 function nextNodeId() {

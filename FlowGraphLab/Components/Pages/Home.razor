@@ -9,6 +9,7 @@
     <section class="lab__stage">
         <div class="lab__controls">
             <button class="lab__button lab__button--primary" @onclick="AddNodeAsync">Add node</button>
+            <button class="lab__button" @onclick="BeginConnectModeAsync">Connect nodes</button>
             <button class="lab__button" @onclick="DeleteSelectionAsync">Delete selected</button>
             <button class="lab__button" @onclick="LoadExampleAsync">Load example</button>
             <button class="lab__button" @onclick="ClearGraphAsync">Clear graph</button>
@@ -228,6 +229,14 @@
         if (_canvas is not null)
         {
             await _canvas.DeleteSelectionAsync();
+        }
+    }
+
+    private async Task BeginConnectModeAsync()
+    {
+        if (_canvas is not null)
+        {
+            await _canvas.BeginConnectModeAsync();
         }
     }
 
