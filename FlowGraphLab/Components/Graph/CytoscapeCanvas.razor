@@ -1,0 +1,75 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="canvas-shell">
+    <div class="canvas-shell__toolbar">
+        <span>Drag nodes, drag from a node handle to create an edge, click to inspect.</span>
+    </div>
+    <div @ref="_host" class="canvas-shell__surface"></div>
+</div>
+
+@code {
+    private readonly string _instanceId = $"flow-graph-{Guid.NewGuid():N}";
+    private ElementReference _host;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<CytoscapeCanvas>? _dotNetReference;
+
+    [Parameter]
+    public EventCallback<GraphEditorChangeDto> OnChanged { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/flowGraphEditor.js");
+        _dotNetReference = DotNetObjectReference.Create(this);
+        await _module.InvokeVoidAsync("initEditor", _host, _instanceId, _dotNetReference);
+    }
+
+    [JSInvokable]
+    public Task OnEditorChanged(GraphEditorChangeDto change)
+    {
+        return OnChanged.InvokeAsync(change);
+    }
+
+    public ValueTask AddNodeAsync()
+        => _module!.InvokeVoidAsync("addNode", _instanceId);
+
+    public ValueTask DeleteSelectionAsync()
+        => _module!.InvokeVoidAsync("deleteSelection", _instanceId);
+
+    public ValueTask ClearGraphAsync()
+        => _module!.InvokeVoidAsync("clearGraph", _instanceId);
+
+    public ValueTask LoadGraphAsync(FlowGraphDto graph)
+        => _module!.InvokeVoidAsync("loadGraph", _instanceId, graph);
+
+    public ValueTask ApplyNodeUpdateAsync(string nodeId, string label, bool isSource, bool isSink)
+        => _module!.InvokeVoidAsync("applyNodeUpdate", _instanceId, nodeId, label, isSource, isSink);
+
+    public ValueTask ApplyEdgeUpdateAsync(string edgeId, int capacity)
+        => _module!.InvokeVoidAsync("applyEdgeUpdate", _instanceId, edgeId, capacity);
+
+    public ValueTask ExportGraphAsync(string fileName)
+        => _module!.InvokeVoidAsync("exportGraph", _instanceId, fileName);
+
+    public ValueTask HighlightAnalysisAsync(MaxFlowRunResultDto result, int stepIndex)
+        => _module!.InvokeVoidAsync("setAnalysis", _instanceId, result, stepIndex);
+
+    public ValueTask ClearAnalysisAsync()
+        => _module!.InvokeVoidAsync("clearAnalysis", _instanceId);
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("disposeEditor", _instanceId);
+            await _module.DisposeAsync();
+        }
+
+        _dotNetReference?.Dispose();
+    }
+}

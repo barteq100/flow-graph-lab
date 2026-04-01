@@ -1,0 +1,209 @@
+.lab {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) minmax(22rem, 0.9fr);
+    gap: 1rem;
+}
+
+.lab__stage,
+.lab__sidebar {
+    min-width: 0;
+}
+
+.lab__sidebar {
+    display: grid;
+    gap: 1rem;
+    align-content: start;
+}
+
+.lab__controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    margin-bottom: 1rem;
+}
+
+.lab__button {
+    appearance: none;
+    border: 1px solid rgba(202, 214, 255, 0.16);
+    background: rgba(10, 20, 44, 0.86);
+    color: #ecf2ff;
+    border-radius: 999px;
+    padding: 0.72rem 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.lab__button:hover {
+    background: rgba(18, 34, 72, 0.98);
+}
+
+.lab__button--primary {
+    background: linear-gradient(135deg, #3d78ff, #15b4ff);
+    color: #061220;
+    border: none;
+}
+
+.lab__button--accent {
+    background: linear-gradient(135deg, #f7d96c, #ff9a3c);
+    color: #231207;
+    border: none;
+}
+
+.lab__button--file {
+    position: relative;
+    overflow: hidden;
+}
+
+.lab__button--file input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.panel {
+    border: 1px solid rgba(202, 214, 255, 0.14);
+    border-radius: 1.25rem;
+    padding: 1rem;
+    background: rgba(7, 14, 29, 0.86);
+}
+
+.panel__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+}
+
+.panel__header h2,
+.step-card h3 {
+    margin: 0;
+    font-size: 1rem;
+}
+
+.panel__section {
+    display: grid;
+    gap: 0.85rem;
+}
+
+.panel__hint,
+.step-card p {
+    margin: 0;
+    color: #a8b5d8;
+}
+
+.panel__ok {
+    margin: 0;
+    color: #81e9bb;
+}
+
+.field {
+    display: grid;
+    gap: 0.4rem;
+}
+
+.field span,
+.field label {
+    color: #cad6ff;
+    font-size: 0.9rem;
+}
+
+.field input {
+    width: 100%;
+    border-radius: 0.85rem;
+    border: 1px solid rgba(202, 214, 255, 0.16);
+    background: rgba(255, 255, 255, 0.04);
+    color: #eff4ff;
+    padding: 0.75rem 0.9rem;
+}
+
+.field--split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.field--split label {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin: 0;
+}
+
+.stats div {
+    border-radius: 1rem;
+    padding: 0.85rem;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.stats dt {
+    color: #8d99bc;
+    font-size: 0.85rem;
+}
+
+.stats dd {
+    margin: 0.25rem 0 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+
+.issue-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.6rem;
+}
+
+.issue-list__item {
+    padding: 0.75rem 0.85rem;
+    border-radius: 0.9rem;
+}
+
+.issue-list__item--error {
+    background: rgba(193, 54, 65, 0.16);
+    color: #ffb8be;
+}
+
+.issue-list__item--warning {
+    background: rgba(247, 196, 80, 0.12);
+    color: #f5d77b;
+}
+
+.playback {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.step-card {
+    display: grid;
+    gap: 0.35rem;
+    padding: 0.9rem;
+    border-radius: 1rem;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.pill {
+    border-radius: 999px;
+    background: rgba(21, 180, 255, 0.18);
+    color: #89e5ff;
+    padding: 0.35rem 0.7rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+@media (max-width: 1080px) {
+    .lab {
+        grid-template-columns: 1fr;
+    }
+}

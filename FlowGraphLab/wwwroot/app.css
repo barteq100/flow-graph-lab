@@ -1,0 +1,29 @@
+:root {
+    color-scheme: dark;
+    --bg: #07101f;
+    --ink: #edf3ff;
+}
+
+html, body {
+    margin: 0;
+    min-height: 100%;
+    font-family: "Segoe UI", Inter, system-ui, sans-serif;
+    background:
+        radial-gradient(circle at top left, rgba(61, 120, 255, 0.17), transparent 28%),
+        radial-gradient(circle at top right, rgba(247, 217, 108, 0.12), transparent 23%),
+        linear-gradient(180deg, #081020 0%, #07101f 100%);
+    color: var(--ink);
+}
+
+a {
+    color: inherit;
+}
+
+button,
+input {
+    font: inherit;
+}
+
+h1:focus {
+    outline: none;
+}

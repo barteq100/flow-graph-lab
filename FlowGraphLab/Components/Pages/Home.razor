@@ -1,0 +1,409 @@
+@page "/"
+@rendermode InteractiveServer
+@using System.Text.Json
+@inject NavigationManager Navigation
+
+<PageTitle>Flow Graph Lab</PageTitle>
+
+<div class="lab">
+    <section class="lab__stage">
+        <div class="lab__controls">
+            <button class="lab__button lab__button--primary" @onclick="AddNodeAsync">Add node</button>
+            <button class="lab__button" @onclick="DeleteSelectionAsync">Delete selected</button>
+            <button class="lab__button" @onclick="LoadExampleAsync">Load example</button>
+            <button class="lab__button" @onclick="ClearGraphAsync">Clear graph</button>
+            <button class="lab__button" @onclick="ValidateAsync">Validate</button>
+            <button class="lab__button lab__button--accent" @onclick="RunMaxFlowAsync">Run max flow</button>
+            <button class="lab__button" @onclick="ExportAsync">Export JSON</button>
+            <label class="lab__button lab__button--file">
+                Import JSON
+                <InputFile OnChange="ImportAsync" accept=".json,application/json" />
+            </label>
+        </div>
+
+        <CytoscapeCanvas @ref="_canvas" OnChanged="HandleEditorChanged" />
+    </section>
+
+    <aside class="lab__sidebar">
+        <section class="panel">
+            <div class="panel__header">
+                <h2>Graph summary</h2>
+            </div>
+            <dl class="stats">
+                <div>
+                    <dt>Nodes</dt>
+                    <dd>@Graph.Nodes.Count</dd>
+                </div>
+                <div>
+                    <dt>Edges</dt>
+                    <dd>@Graph.Edges.Count</dd>
+                </div>
+                <div>
+                    <dt>Source</dt>
+                    <dd>@(Graph.SourceNodeId ?? "Unset")</dd>
+                </div>
+                <div>
+                    <dt>Sink</dt>
+                    <dd>@(Graph.SinkNodeId ?? "Unset")</dd>
+                </div>
+            </dl>
+        </section>
+
+        <section class="panel">
+            <div class="panel__header">
+                <h2>Selection</h2>
+            </div>
+
+            @if (SelectedNode is not null)
+            {
+                <div class="panel__section">
+                    <label class="field">
+                        <span>Node label</span>
+                        <input @bind="SelectedNodeLabel" />
+                    </label>
+                    <div class="field field--split">
+                        <label>
+                            <input type="checkbox" @bind="SelectedNodeIsSource" />
+                            Source
+                        </label>
+                        <label>
+                            <input type="checkbox" @bind="SelectedNodeIsSink" />
+                            Sink
+                        </label>
+                    </div>
+                    <button class="lab__button lab__button--primary" @onclick="ApplyNodeChangesAsync">Apply node changes</button>
+                </div>
+            }
+            else if (SelectedEdge is not null)
+            {
+                <div class="panel__section">
+                    <p class="panel__hint">Editing edge <strong>@SelectedEdge.Id</strong> from <strong>@SelectedEdge.FromNodeId</strong> to <strong>@SelectedEdge.ToNodeId</strong>.</p>
+                    <label class="field">
+                        <span>Capacity</span>
+                        <input type="number" min="1" @bind="SelectedEdgeCapacity" />
+                    </label>
+                    <button class="lab__button lab__button--primary" @onclick="ApplyEdgeChangesAsync">Apply edge changes</button>
+                </div>
+            }
+            else
+            {
+                <p class="panel__hint">Select a node or edge to edit its properties.</p>
+            }
+        </section>
+
+        <section class="panel">
+            <div class="panel__header">
+                <h2>Validation</h2>
+            </div>
+            @if (ValidationResult is null)
+            {
+                <p class="panel__hint">Run validation to check graph shape before analysis.</p>
+            }
+            else if (ValidationResult.Issues.Count == 0)
+            {
+                <p class="panel__ok">Graph is valid for max-flow analysis.</p>
+            }
+            else
+            {
+                <ul class="issue-list">
+                    @foreach (var issue in ValidationResult.Issues)
+                    {
+                        <li class="issue-list__item issue-list__item--@issue.Severity.ToString().ToLowerInvariant()">
+                            <strong>@issue.Severity</strong>: @issue.Message
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+
+        <section class="panel">
+            <div class="panel__header">
+                <h2>Playback</h2>
+                @if (AnalysisResult is not null)
+                {
+                    <span class="pill">Max flow @AnalysisResult.MaxFlow</span>
+                }
+            </div>
+
+            @if (AnalysisResult is null)
+            {
+                <p class="panel__hint">Run max flow to inspect augmenting paths and residual capacities.</p>
+            }
+            else
+            {
+                <div class="panel__section">
+                    <div class="playback">
+                        <button class="lab__button" disabled="@(_currentStepIndex <= 0)" @onclick="PreviousStepAsync">Prev</button>
+                        <button class="lab__button" disabled="@(_currentStepIndex >= AnalysisResult.Steps.Count)" @onclick="NextStepAsync">Next</button>
+                        <button class="lab__button" @onclick="ShowFinalAsync">Final cut</button>
+                    </div>
+
+                    @if (_currentStepIndex < AnalysisResult.Steps.Count)
+                    {
+                        var step = CurrentStep!;
+                        <div class="step-card">
+                            <h3>Step @step.StepNumber</h3>
+                            <p>Bottleneck: <strong>@step.Bottleneck</strong></p>
+                            <p>Path: @string.Join(" -> ", step.PathNodeIds)</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="step-card">
+                            <h3>Final partition</h3>
+                            <p>Source side: @string.Join(", ", AnalysisResult.SourceSideNodeIds)</p>
+                            <p>Sink side: @string.Join(", ", AnalysisResult.SinkSideNodeIds)</p>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    </aside>
+</div>
+
+@code {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private CytoscapeCanvas? _canvas;
+    private FlowValidationResultDto? ValidationResult;
+    private MaxFlowRunResultDto? AnalysisResult;
+    private int _currentStepIndex;
+
+    private string SelectedNodeLabel { get; set; } = string.Empty;
+    private bool SelectedNodeIsSource { get; set; }
+    private bool SelectedNodeIsSink { get; set; }
+    private int SelectedEdgeCapacity { get; set; } = 1;
+
+    private FlowGraphDto Graph { get; set; } = new([], [], null, null);
+    private GraphSelectionDto Selection { get; set; } = new(null, null);
+
+    private FlowNodeDto? SelectedNode => Graph.Nodes.FirstOrDefault(node => node.Id == Selection.NodeId);
+    private FlowEdgeDto? SelectedEdge => Graph.Edges.FirstOrDefault(edge => edge.Id == Selection.EdgeId);
+    private AugmentingPathStepDto? CurrentStep =>
+        AnalysisResult is not null && _currentStepIndex < AnalysisResult.Steps.Count
+            ? AnalysisResult.Steps[_currentStepIndex]
+            : null;
+
+    private async Task HandleEditorChanged(GraphEditorChangeDto change)
+    {
+        Graph = change.Graph;
+        Selection = change.Selection;
+        ValidationResult = null;
+        AnalysisResult = null;
+        _currentStepIndex = 0;
+        SyncSelectionEditorState();
+
+        if (_canvas is not null)
+        {
+            await _canvas.ClearAnalysisAsync();
+        }
+    }
+
+    private void SyncSelectionEditorState()
+    {
+        if (SelectedNode is not null)
+        {
+            SelectedNodeLabel = SelectedNode.Label;
+            SelectedNodeIsSource = Graph.SourceNodeId == SelectedNode.Id;
+            SelectedNodeIsSink = Graph.SinkNodeId == SelectedNode.Id;
+            SelectedEdgeCapacity = 1;
+            return;
+        }
+
+        if (SelectedEdge is not null)
+        {
+            SelectedEdgeCapacity = SelectedEdge.Capacity;
+        }
+    }
+
+    private async Task AddNodeAsync()
+    {
+        if (_canvas is not null)
+        {
+            await _canvas.AddNodeAsync();
+        }
+    }
+
+    private async Task DeleteSelectionAsync()
+    {
+        if (_canvas is not null)
+        {
+            await _canvas.DeleteSelectionAsync();
+        }
+    }
+
+    private async Task ClearGraphAsync()
+    {
+        if (_canvas is null)
+        {
+            return;
+        }
+
+        await _canvas.ClearGraphAsync();
+        Graph = new([], [], null, null);
+        Selection = new(null, null);
+        ValidationResult = null;
+        AnalysisResult = null;
+    }
+
+    private async Task LoadExampleAsync()
+    {
+        if (_canvas is not null)
+        {
+            await _canvas.LoadGraphAsync(CreateExampleGraph());
+        }
+    }
+
+    private async Task ApplyNodeChangesAsync()
+    {
+        if (_canvas is null || SelectedNode is null)
+        {
+            return;
+        }
+
+        if (SelectedNodeIsSource && SelectedNodeIsSink)
+        {
+            SelectedNodeIsSink = false;
+        }
+
+        await _canvas.ApplyNodeUpdateAsync(SelectedNode.Id, SelectedNodeLabel.Trim(), SelectedNodeIsSource, SelectedNodeIsSink);
+    }
+
+    private async Task ApplyEdgeChangesAsync()
+    {
+        if (_canvas is null || SelectedEdge is null)
+        {
+            return;
+        }
+
+        SelectedEdgeCapacity = Math.Max(1, SelectedEdgeCapacity);
+        await _canvas.ApplyEdgeUpdateAsync(SelectedEdge.Id, SelectedEdgeCapacity);
+    }
+
+    private async Task ValidateAsync()
+    {
+        using var client = CreateApiClient();
+        var response = await client.PostAsJsonAsync("api/flow/validate", Graph);
+        ValidationResult = await response.Content.ReadFromJsonAsync<FlowValidationResultDto>(JsonOptions)
+            ?? new FlowValidationResultDto([]);
+    }
+
+    private async Task RunMaxFlowAsync()
+    {
+        if (_canvas is null)
+        {
+            return;
+        }
+
+        using var client = CreateApiClient();
+        var response = await client.PostAsJsonAsync("api/flow/max-flow", Graph);
+        if (response.IsSuccessStatusCode)
+        {
+            AnalysisResult = await response.Content.ReadFromJsonAsync<MaxFlowRunResultDto>(JsonOptions);
+            ValidationResult = new FlowValidationResultDto([]);
+            _currentStepIndex = 0;
+
+            if (AnalysisResult is not null)
+            {
+                await _canvas.HighlightAnalysisAsync(AnalysisResult, _currentStepIndex);
+            }
+
+            return;
+        }
+
+        ValidationResult = await response.Content.ReadFromJsonAsync<FlowValidationResultDto>(JsonOptions)
+            ?? new FlowValidationResultDto([]);
+        AnalysisResult = null;
+    }
+
+    private async Task PreviousStepAsync()
+    {
+        if (_canvas is null || AnalysisResult is null || _currentStepIndex <= 0)
+        {
+            return;
+        }
+
+        _currentStepIndex--;
+        await _canvas.HighlightAnalysisAsync(AnalysisResult, _currentStepIndex);
+    }
+
+    private async Task NextStepAsync()
+    {
+        if (_canvas is null || AnalysisResult is null || _currentStepIndex >= AnalysisResult.Steps.Count)
+        {
+            return;
+        }
+
+        _currentStepIndex++;
+        await _canvas.HighlightAnalysisAsync(AnalysisResult, _currentStepIndex);
+    }
+
+    private async Task ShowFinalAsync()
+    {
+        if (_canvas is null || AnalysisResult is null)
+        {
+            return;
+        }
+
+        _currentStepIndex = AnalysisResult.Steps.Count;
+        await _canvas.HighlightAnalysisAsync(AnalysisResult, _currentStepIndex);
+    }
+
+    private async Task ExportAsync()
+    {
+        if (_canvas is not null)
+        {
+            await _canvas.ExportGraphAsync("flow-graph.json");
+        }
+    }
+
+    private async Task ImportAsync(InputFileChangeEventArgs args)
+    {
+        if (_canvas is null || args.FileCount == 0)
+        {
+            return;
+        }
+
+        await using var stream = args.File.OpenReadStream(512_000);
+        using var reader = new StreamReader(stream);
+        var json = await reader.ReadToEndAsync();
+        var graph = JsonSerializer.Deserialize<FlowGraphDto>(json, JsonOptions);
+        if (graph is not null)
+        {
+            await _canvas.LoadGraphAsync(graph);
+        }
+    }
+
+    private static FlowGraphDto CreateExampleGraph()
+    {
+        return new FlowGraphDto(
+            [
+                new FlowNodeDto("s", "Source", new NodePositionDto(90, 210)),
+                new FlowNodeDto("a", "A", new NodePositionDto(300, 100)),
+                new FlowNodeDto("b", "B", new NodePositionDto(300, 320)),
+                new FlowNodeDto("c", "C", new NodePositionDto(540, 100)),
+                new FlowNodeDto("d", "D", new NodePositionDto(540, 320)),
+                new FlowNodeDto("t", "Sink", new NodePositionDto(760, 210))
+            ],
+            [
+                new FlowEdgeDto("e1", "s", "a", 10),
+                new FlowEdgeDto("e2", "s", "b", 8),
+                new FlowEdgeDto("e3", "a", "b", 5),
+                new FlowEdgeDto("e4", "a", "c", 5),
+                new FlowEdgeDto("e5", "a", "d", 3),
+                new FlowEdgeDto("e6", "b", "d", 10),
+                new FlowEdgeDto("e7", "c", "t", 7),
+                new FlowEdgeDto("e8", "d", "c", 4),
+                new FlowEdgeDto("e9", "d", "t", 10)
+            ],
+            "s",
+            "t");
+    }
+
+    private HttpClient CreateApiClient()
+    {
+        return new HttpClient
+        {
+            BaseAddress = new Uri(Navigation.BaseUri)
+        };
+    }
+}
